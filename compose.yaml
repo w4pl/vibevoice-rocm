@@ -1,0 +1,51 @@
+name: vibevoice
+
+services:
+  vibevoice:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: vibevoice-rocm:latest
+    # Override at run time:
+    #   podman compose run vibevoice tts --model /data/models/... --text "hello"
+    command: ["--help"]
+    volumes:
+      - models:/data/models
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    # Rootless podman: label=disable avoids SELinux denials on volume mounts
+    security_opt:
+      - label=disable
+    environment:
+      # Override if your GPU reports wrong gfx version (e.g. "11.0.0" for RX 7000)
+      HSA_OVERRIDE_GFX_VERSION: "${HSA_OVERRIDE_GFX_VERSION:-}"
+      HIP_VISIBLE_DEVICES: "${HIP_VISIBLE_DEVICES:-0}"
+    # Keep stdin open so one-shot CLI invocations don't hang
+    stdin_open: false
+    tty: false
+
+  # One-shot model downloader — run once, then reuse the volume.
+  # Usage: podman compose run --rm download-models
+  download-models:
+    image: python:3.12-slim
+    volumes:
+      - models:/data/models
+    environment:
+      HF_HUB_ENABLE_HF_TRANSFER: "1"
+      HF_TOKEN: "${HF_TOKEN:-}"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        pip install -q "huggingface_hub>=1.0" hf_transfer
+        export HF_HUB_ENABLE_HF_TRANSFER=1
+        python -c "import hf_transfer; print('hf_transfer ok:', hf_transfer.__file__)"
+        hf download mudler/vibevoice.cpp-models --local-dir /data/models
+    security_opt:
+      - label=disable
+
+volumes:
+  models:
+    driver: local
