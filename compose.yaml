@@ -47,6 +47,9 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
+    networks:
+      - default
+      - omni-net
 
   # One-shot model downloader — run once, then reuse the volume.
   # Usage: podman compose run --rm download-models
@@ -71,3 +74,9 @@ services:
 volumes:
   models:
     driver: local
+
+# Join the shared network so vibevoice-server can reach OmniRoute
+# as http://omniroute:20129/v1
+networks:
+  omni-net:
+    external: true
